@@ -1,10 +1,10 @@
 # 复制为 sources.yaml 并填入你的信息源
 # 将 sources.yaml 加入 .gitignore，不要把私密信息提交到 Git
 #
-# 所有 RSS URL 均已验证可用（2026-03-22）
 
 # 输出语言：zh（中文）| en（English）| bilingual（中英双语交错）
-language: zh
+language: bilingual
+opml_path: null
 
 sources:
 
@@ -210,6 +210,38 @@ sources:
     fetch_fulltext: true
     fulltext_chars: 6000
 
+  - type: rss
+    name: "Google AI - The Keyword"
+    url: "https://blog.google/innovation-and-ai/technology/ai/rss/"
+
+  - type: rss
+    name: "NVIDIA Blog"
+    url: "https://feeds.feedburner.com/nvidiablog"
+
+  - type: rss
+    name: "AWS Machine Learning Blog"
+    url: "https://aws.amazon.com/blogs/machine-learning/feed/"
+
+  - type: rss
+    name: "Microsoft Research Blog"
+    url: "https://www.microsoft.com/en-us/research/feed/"
+
+  - type: rss
+    name: "TechCrunch"
+    url: "https://techcrunch.com/feed/"
+
+  - type: rss
+    name: "Y Combinator Blog"
+    url: "https://www.ycombinator.com/blog/feed"
+
+  - type: rss
+    name: "First Round Review"
+    url: "https://review.firstround.com/articles/rss/"
+
+  - type: rss
+    name: "Cloudflare Blog"
+    url: "https://blog.cloudflare.com/rss/"
+
   # ── AI 聚合 / follow-builders ──────────────────────────────────────────────
   # 来源: https://github.com/zarazhangrui/follow-builders
 
@@ -223,13 +255,6 @@ sources:
     name: "AI Podcasts"
     max_episodes: 2
     transcript_chars: 15000
-
-  # ── YouTube 完整字幕（需要 SUPADATA_API_KEY，免费 100 credits/月）─────────
-  # 注册: https://dash.supadata.ai
-  - type: youtube_transcript
-    name: "Latent Space Podcast"
-    channel_handle: "@latentspacepod"
-    lookback_hours: 72
 
 # ── 推送渠道（可选）────────────────────────────────────────────────────────────
 # 以下配置也可以通过环境变量传入（NOTION_TOKEN / TELEGRAM_BOT_TOKEN 等）

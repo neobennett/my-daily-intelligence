@@ -31,12 +31,12 @@ class SummarizeTests(unittest.TestCase):
     def test_migrated_default(self):
         self.assertEqual(summarize(ITEMS, api_key='test'), 'A real digest')
         args = self.call.call_args.kwargs
-        self.assertEqual(args['model'], 'kimi-k3')
+        self.assertEqual(args['model'], 'gemini-3.5-flash-lite')
         self.assertTrue(args['stream'])
         self.assertEqual(args['max_tokens'], 32768)
-        self.assertEqual(args['extra_body'], {'thinking': {'type': 'disabled'}})
+        self.assertEqual(self.factory.call_args.kwargs['base_url'], 'https://generativelanguage.googleapis.com/v1beta/openai/')
 
-    @patch.dict('os.environ', {'KIMI_MODEL': 'custom-model'})
+    @patch.dict('os.environ', {'GEMINI_MODEL': 'custom-model'})
     def test_configurable_model(self):
         summarize(ITEMS, api_key='test')
         self.assertEqual(self.call.call_args.kwargs['model'], 'custom-model')
@@ -66,6 +66,35 @@ class SummarizeTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 run(output_dir=tmp, api_key='test')
             self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
+class BriefTests(unittest.TestCase):
+    @patch.dict('os.environ', {'EMAIL_USER': 'test@163.com', 'EMAIL_PASSWORD': 'mock'}, clear=True)
+    @patch('src.email_sender.smtplib.SMTP_SSL')
+    @patch('src.summarize.OpenAI')
+    @patch('src.runner.fetch_all', return_value=ITEMS)
+    def test_daily_brief(self, fetch, client, smtp):
+        from src.runner import run
+        from email import message_from_bytes, policy
+        create = client.return_value.chat.completions.create
+        create.return_value = response('今日要点 / Highlights')
+        server = smtp.return_value.__enter__.return_value
+        server.sendmail.return_value = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            run('sources.example.yaml', tmp, api_key='test')
+            report, = Path(tmp).glob('*.md')
+            self.assertIn('Intelligence Brief', report.read_text())
+        sources = fetch.call_args.args[0]
+        self.assertEqual(len(sources), 40)
+        self.assertEqual(len({s['url'] for s in sources if s['type'] == 'rss'}), 38)
+        self.assertEqual({s['type'] for s in sources if s['type'] != 'rss'},
+                         {'follow_builders_x', 'follow_builders_podcasts'})
+        self.assertIn('Chinese and English', create.call_args.kwargs['messages'][0]['content'])
+        self.assertEqual(smtp.call_args.args, ('smtp.163.com', 465))
+        msg = message_from_bytes(server.sendmail.call_args.args[2], policy=policy.default)
+        self.assertIn('Intelligence Brief', msg['Subject'])
+        self.assertIn('今日要点 / Highlights', msg.get_body().get_content())
+
 
 if __name__ == '__main__':
     unittest.main()

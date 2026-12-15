@@ -2,7 +2,7 @@ name: Daily Summary
 
 on:
   schedule:
-    - cron: "0 1 * * *"  # UTC 01:00 = 北京时间 09:00
+    - cron: "0 0 * * *"  # UTC 00:00 = 北京时间 08:00
   workflow_dispatch:       # 支持手动触发
 
 permissions:
@@ -24,18 +24,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Install Playwright browsers
-        if: ${{ env.TWITTER_COOKIES != '' }}
-        env:
-          TWITTER_COOKIES: ${{ secrets.TWITTER_COOKIES }}
-        run: playwright install chromium
-
-      - name: Restore Twitter cookies
-        if: ${{ env.TWITTER_COOKIES != '' }}
-        env:
-          TWITTER_COOKIES: ${{ secrets.TWITTER_COOKIES }}
-        run: echo "$TWITTER_COOKIES" | base64 -d > twitter_cookies.json
-
       - name: Restore dedup state cache
         uses: actions/cache@v4
         with:
@@ -43,26 +31,20 @@ jobs:
           key: news-summary-state-${{ github.run_id }}
           restore-keys: news-summary-state
 
-      - name: Create sources.yaml
+      - name: Run Intelligence Brief
         env:
-          SOURCES_YAML: ${{ secrets.SOURCES_YAML }}
-        run: echo "$SOURCES_YAML" | tr -d '\n' | base64 -d > sources.yaml
-
-      - name: Run summary
-        env:
-          KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
-          KIMI_MODEL: ${{ vars.KIMI_MODEL || 'kimi-k3' }}
-          SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY || secrets.SAPADATA_API_KEY }}
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TZ: Asia/Shanghai
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
-          OUTPUT_MODE: both
+          OUTPUT_MODE: markdown
           NEWS_SUMMARY_STATE: ./state.json
-        run: python -m src.runner
+        run: |
+          : "${EMAIL_USER:?Missing EMAIL_USER}" "${EMAIL_PASSWORD:?Missing EMAIL_PASSWORD}"
+          cp sources.example.yaml sources.yaml
+          python -m src.runner
 
       - name: Commit summaries
         env:
@@ -70,7 +52,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}
           git add -f summaries/
           git diff --cached --quiet || git commit -m "chore: daily summary $(date +'%Y-%m-%d')"
           git pull --rebase origin main
