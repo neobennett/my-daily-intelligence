@@ -1,8 +1,8 @@
-"""使用 Kimi 对抓取的内容进行总结
+"""使用 Gemini 对抓取的内容进行总结
 
 架构说明（参考 follow-builders 的设计）：
   - prepare_digest()：纯数据整理，输出结构化 JSON，不调用 LLM
-  - summarize()：将 JSON 送给 Kimi 生成可读摘要
+  - summarize()：将 JSON 送给 Gemini生成可读摘要
   两步分离，便于调试和复用。
 """
 
@@ -126,7 +126,7 @@ def summarize(
     model: str | None = None,
     language: str = "zh",
 ) -> str:
-    """调用 Kimi 生成总结。
+    """调用 Gemini生成总结。
 
     先通过 prepare_digest() 整理成 JSON，再送给 Kimi，
     让 LLM 只做「读 JSON → 写文章」一件事，数据与生成解耦。
@@ -142,9 +142,14 @@ def summarize(
 
     system_prompt = _PROMPTS.get(language, _PROMPTS["zh"])
 
-    model = model or os.environ.get("KIMI_MODEL") or "kimi-k3"
-    client = OpenAI(api_key=api_key, base_url="https://api.moonshot.cn/v1",
-                    timeout=600.0, max_retries=0)
+    model = model or os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+
+client = OpenAI(
+    api_key=api_key,
+    base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+    timeout=600.0,
+    max_retries=0,
+)
 
     def _call_api(payload: str) -> str:
         for attempt in range(3):
@@ -153,7 +158,6 @@ def summarize(
                     model=model,
                     max_tokens=32768,
                     stream=True,
-                    extra_body={"thinking": {"type": "disabled"}},
                     messages=[
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": payload},
@@ -173,13 +177,13 @@ def summarize(
                 result = "".join(parts)
                 if finish_reason != "stop" or not result.strip():
                     raise RuntimeError(
-                        f"Kimi 摘要未完成（finish_reason={finish_reason}），不保存或推送。"
+                        f"Gemini 摘要未完成（finish_reason={finish_reason}），不保存或推送。"
                     )
                 return result
             except RateLimitError as e:
-                print(f"[Kimi 429] attempt {attempt + 1}/3: {e}")
+                print(f"[Gemini429] attempt {attempt + 1}/3: {e}")
                 if getattr(e, "code", None) in {"insufficient_quota", "insufficient_balance"}:
-                    raise RuntimeError("Kimi API 余额或配额不足，请核对运行环境中密钥所属账号。") from e
+                    raise RuntimeError("GeminiAPI 余额或配额不足，请核对运行环境中密钥所属账号。") from e
                 if attempt < 2:
                     time.sleep(30 * (attempt + 1))
                     continue
@@ -189,7 +193,7 @@ def summarize(
     try:
         return _call_api(content)
     except RateLimitError as e:
-        raise RuntimeError("Kimi API 限流，三次重试仍失败；本次任务失败，不发布错误日报。") from e
+        raise RuntimeError("GeminiAPI 限流，三次重试仍失败；本次任务失败，不发布错误日报。") from e
     except BadRequestError as e:
         if "content_filter" not in str(e) and "high risk" not in str(e):
             raise
