@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,6 +56,21 @@ class SummarizeTests(unittest.TestCase):
         self.call.side_effect = [self.unavailable(), self.unavailable(), response()]
         self.assertEqual(summarize(ITEMS, api_key='test'), 'A real digest')
         self.assertEqual(sleep.call_args_list, [call(30), call(60)])
+
+    @patch('src.summarize.time.sleep')
+    def test_bilingual_503_reduces_third_request(self, sleep):
+        items = [RawItem('Example', 'rss', 'Test', '文' * 5000, 'https://example.com')]
+        self.call.side_effect = [self.unavailable(), self.unavailable(), response('动态 / News')]
+        result = summarize(items, api_key='test', language='bilingual')
+        first, second, last = self.call.call_args_list
+        self.assertEqual(first, second)
+        self.assertIn('精选版 / Selected Highlights', result)
+        self.assertEqual(last.kwargs['max_tokens'], 8192)
+        payload = last.kwargs['messages'][1]['content']
+        entry = json.loads(payload)['sources']['rss'][0]
+        self.assertEqual(entry['content'], '文' * 800)
+        self.assertEqual(entry['link'], 'https://example.com')
+        self.assertEqual(len(items[0].content), 5000)
 
     @patch.dict('os.environ', {'EMAIL_USER': 'test@163.com', 'EMAIL_PASSWORD': 'mock'}, clear=True)
     @patch('src.runner.fetch_all', return_value=ITEMS)
