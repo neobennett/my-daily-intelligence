@@ -9,7 +9,7 @@
 import json
 import os
 import time
-from openai import OpenAI, BadRequestError, RateLimitError
+from openai import OpenAI, BadRequestError, InternalServerError, RateLimitError
 from src.fetchers.base import RawItem
 
 _PROMPT_BASE = """
@@ -174,6 +174,16 @@ def summarize(
                         f"Gemini 摘要未完成（finish_reason={finish_reason}），不保存或推送。"
                     )
                 return result
+            except InternalServerError as e:
+                if e.status_code not in (500, 502, 503, 504):
+                    raise
+                if attempt == 2:
+                    raise RuntimeError(
+                        f"Gemini HTTP {e.status_code}，已尝试 3 次，停止生成和推送。"
+                    ) from e
+                delay = 30 * (attempt + 1)
+                print(f"[Gemini HTTP {e.status_code}] {delay} 秒后进行第 {attempt + 2}/3 次请求")
+                time.sleep(delay)
             except RateLimitError as e:
                 print(f"[Gemini429] attempt {attempt + 1}/3: {e}")
                 if getattr(e, "code", None) in {"insufficient_quota", "insufficient_balance"}:

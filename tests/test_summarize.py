@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 import httpx
-from openai import RateLimitError
+from openai import InternalServerError, RateLimitError
 from src.fetchers.base import RawItem
 from src.summarize import summarize
 
@@ -45,6 +45,31 @@ class SummarizeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             summarize(ITEMS, api_key='test')
         self.assertEqual(self.call.call_count, 3)
+
+    def unavailable(self):
+        request = httpx.Request('POST', 'https://example.com')
+        return InternalServerError('unavailable', response=httpx.Response(503, request=request), body=None)
+
+    @patch('src.summarize.time.sleep')
+    def test_503_then_success(self, sleep):
+        self.call.side_effect = [self.unavailable(), self.unavailable(), response()]
+        self.assertEqual(summarize(ITEMS, api_key='test'), 'A real digest')
+        self.assertEqual(sleep.call_args_list, [call(30), call(60)])
+
+    @patch.dict('os.environ', {'EMAIL_USER': 'test@163.com', 'EMAIL_PASSWORD': 'mock'}, clear=True)
+    @patch('src.runner.fetch_all', return_value=ITEMS)
+    @patch('src.email_sender.send_email')
+    @patch('src.summarize.time.sleep')
+    def test_persistent_503_stops_delivery(self, sleep, send, fetch):
+        from src.runner import run
+        self.call.side_effect = self.unavailable()
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(RuntimeError, 'HTTP 503'):
+                run('sources.example.yaml', tmp, api_key='test')
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+        self.assertEqual(self.call.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(30), call(60)])
+        send.assert_not_called()
 
     def test_missing_candidate_fails(self):
         self.call.side_effect = lambda **kwargs: SimpleNamespace(choices=[])
