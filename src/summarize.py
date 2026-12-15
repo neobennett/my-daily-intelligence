@@ -1,8 +1,8 @@
-"""使用 OpenAI 对抓取的内容进行总结
+"""使用 Gemini 对抓取的内容进行总结
 
 架构说明（参考 follow-builders 的设计）：
   - prepare_digest()：纯数据整理，输出结构化 JSON，不调用 LLM
-  - summarize()：将 JSON 送给 OpenAI 生成可读摘要
+  - summarize()：将 JSON 送给 Gemini 生成可读摘要
   两步分离，便于调试和复用。
 """
 
@@ -127,9 +127,9 @@ def summarize(
     model: str | None = None,
     language: str = "zh",
 ) -> str:
-    """调用 OpenAI 生成总结。
+    """调用 Gemini 生成总结。
 
-    先通过 prepare_digest() 整理成 JSON，再送给 OpenAI，
+    先通过 prepare_digest() 整理成 JSON，再送给 Gemini，
     让 LLM 只做「读 JSON → 写文章」一件事，数据与生成解耦。
 
     language: "zh"（中文）| "en"（英文）| "bilingual"（中英双语交错）
@@ -143,11 +143,11 @@ def summarize(
 
     system_prompt = _PROMPTS.get(language, _PROMPTS["zh"])
 
-    model = model or os.environ.get("OPENAI_MODEL") or "gpt-5.4-mini"
+    model = model or os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 
     client = OpenAI(
         api_key=api_key,
-        base_url="https://api.openai.com/v1",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
         timeout=600.0,
         max_retries=0,
     )
@@ -157,27 +157,26 @@ def summarize(
         compact = False
         consecutive_503 = 0
         for attempt in range(3):
-            print(f"[OpenAI] model={model} attempt={attempt + 1}/3 "
+            print(f"[Gemini] model={model} attempt={attempt + 1}/3 "
                   f"input_bytes={len(payload.encode('utf-8'))} compact={compact}")
             try:
                 response = client.chat.completions.create(
                     model=model,
-                    max_completion_tokens=8192 if compact else 32768,
+                    max_tokens=8192 if compact else 32768,
                     stream=False,
-                    store=False,
                     messages=[
                         {"role": "system", "content": prompt},
                         {"role": "user", "content": payload},
                     ],
                 )
                 if not response.choices:
-                    raise RuntimeError("OpenAI 未返回摘要候选，不保存或推送。")
+                    raise RuntimeError("Gemini 未返回摘要候选，不保存或推送。")
                 choice = response.choices[0]
                 result = choice.message.content or ""
                 finish_reason = choice.finish_reason
                 if finish_reason != "stop" or not result.strip():
                     raise RuntimeError(
-                        f"OpenAI 摘要未完成（finish_reason={finish_reason}），不保存或推送。"
+                        f"Gemini 摘要未完成（finish_reason={finish_reason}），不保存或推送。"
                     )
                 if compact:
                     return "## 精选版 / Selected Highlights\n\n" + result
@@ -187,7 +186,7 @@ def summarize(
                     raise
                 if attempt == 2:
                     raise RuntimeError(
-                        f"OpenAI HTTP {e.status_code}，已尝试 3 次，停止生成和推送。"
+                        f"Gemini HTTP {e.status_code}，已尝试 3 次，停止生成和推送。"
                     ) from e
                 consecutive_503 = consecutive_503 + 1 if e.status_code == 503 else 0
                 if consecutive_503 == 2 and language == "bilingual":
@@ -205,16 +204,13 @@ def summarize(
                         "跳过无链接和暂无更新项。没有可用动态时用中英文说明。"
                     )
                 delay = 30 * (attempt + 1)
-                print(f"[OpenAI HTTP {e.status_code}] {delay} 秒后进行第 {attempt + 2}/3 次请求")
+                print(f"[Gemini HTTP {e.status_code}] {delay} 秒后进行第 {attempt + 2}/3 次请求")
                 time.sleep(delay)
             except RateLimitError as e:
                 consecutive_503 = 0
-                print(f"[OpenAI429] attempt {attempt + 1}/3: {e}")
-                if (
-                    e.code in {"insufficient_quota", "insufficient_balance"}
-                    or "no credits remaining" in str(e).lower()
-                ):
-                    raise RuntimeError("OpenAI API 余额或配额不足，请核对运行环境中密钥所属账号。") from e
+                print(f"[Gemini429] attempt {attempt + 1}/3: {e}")
+                if getattr(e, "code", None) in {"insufficient_quota", "insufficient_balance"}:
+                    raise RuntimeError("GeminiAPI 余额或配额不足，请核对运行环境中密钥所属账号。") from e
                 if attempt < 2:
                     time.sleep(30 * (attempt + 1))
                     continue
@@ -224,7 +220,7 @@ def summarize(
     try:
         return _call_api(content)
     except RateLimitError as e:
-        raise RuntimeError("OpenAI API 限流，已尝试 3 次仍失败；本次任务失败，不发布错误日报。") from e
+        raise RuntimeError("GeminiAPI 限流，三次重试仍失败；本次任务失败，不发布错误日报。") from e
     except BadRequestError as e:
         if "content_filter" not in str(e) and "high risk" not in str(e):
             raise

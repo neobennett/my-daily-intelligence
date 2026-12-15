@@ -481,10 +481,10 @@ def run(
 
 
 if __name__ == "__main__":
-    api_key = os.environ.get("OPENAI_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY")
 
     if not api_key:
-        print("请设置环境变量 OPENAI_API_KEY")
+        print("请设置环境变量 GEMINI_API_KEY")
         sys.exit(1)
 
     output = run(api_key=api_key)

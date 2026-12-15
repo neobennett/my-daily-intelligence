@@ -28,13 +28,12 @@ class SummarizeTests(unittest.TestCase):
     def test_migrated_default(self):
         self.assertEqual(summarize(ITEMS, api_key='test'), 'A real digest')
         args = self.call.call_args.kwargs
-        self.assertEqual(args['model'], 'gpt-5.4-mini')
+        self.assertEqual(args['model'], 'gemini-3.5-flash-lite')
         self.assertFalse(args['stream'])
-        self.assertFalse(args['store'])
-        self.assertEqual(args['max_completion_tokens'], 32768)
-        self.assertEqual(self.factory.call_args.kwargs['base_url'], 'https://api.openai.com/v1')
+        self.assertEqual(args['max_tokens'], 32768)
+        self.assertEqual(self.factory.call_args.kwargs['base_url'], 'https://generativelanguage.googleapis.com/v1beta/openai/')
 
-    @patch.dict('os.environ', {'OPENAI_MODEL': 'custom-model'})
+    @patch.dict('os.environ', {'GEMINI_MODEL': 'custom-model'})
     def test_configurable_model(self):
         summarize(ITEMS, api_key='test')
         self.assertEqual(self.call.call_args.kwargs['model'], 'custom-model')
@@ -47,18 +46,6 @@ class SummarizeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             summarize(ITEMS, api_key='test')
         self.assertEqual(self.call.call_count, 3)
-
-    @patch('src.summarize.time.sleep')
-    def test_no_credits_without_error_code_stops_immediately(self, sleep):
-        request = httpx.Request('POST', 'https://example.com')
-        self.call.side_effect = RateLimitError(
-            'Error code: 429 - You have no credits remaining.',
-            response=httpx.Response(429, request=request), body=None,
-        )
-        with self.assertRaisesRegex(RuntimeError, '余额或配额不足'):
-            summarize(ITEMS, api_key='test')
-        self.call.assert_called_once()
-        sleep.assert_not_called()
 
     def unavailable(self):
         request = httpx.Request('POST', 'https://example.com')
@@ -78,7 +65,7 @@ class SummarizeTests(unittest.TestCase):
         first, second, last = self.call.call_args_list
         self.assertEqual(first, second)
         self.assertIn('精选版 / Selected Highlights', result)
-        self.assertEqual(last.kwargs['max_completion_tokens'], 8192)
+        self.assertEqual(last.kwargs['max_tokens'], 8192)
         payload = last.kwargs['messages'][1]['content']
         entry = json.loads(payload)['sources']['rss'][0]
         self.assertEqual(entry['content'], '文' * 800)
