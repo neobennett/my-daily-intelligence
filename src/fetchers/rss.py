@@ -1,5 +1,6 @@
 """RSS 抓取：支持 Substack、博客、YouTube、播客、Twitter(Nitter/OpenRSS)"""
 
+import calendar
 import re
 import time as _time
 import feedparser
@@ -69,7 +70,10 @@ def fetch_rss(
         # 跳过超过 max_age_days 的文章
         published_parsed = entry.get("published_parsed") or entry.get("updated_parsed")
         if published_parsed:
-            pub_ts = _time.mktime(published_parsed)
+            try:
+                pub_ts = calendar.timegm(published_parsed)
+            except (ValueError, OverflowError):
+                continue
             if pub_ts < age_cutoff:
                 continue
 
