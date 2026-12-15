@@ -9,6 +9,7 @@
 import json
 import os
 import time
+import httpx
 from openai import OpenAI, BadRequestError, InternalServerError, RateLimitError
 from src.fetchers.base import RawItem
 
@@ -159,10 +160,38 @@ def summarize(
         for attempt in range(3):
             print(f"[Gemini] model={model} attempt={attempt + 1}/3 "
                   f"input_bytes={len(payload.encode('utf-8'))} compact={compact}")
+            if compact:
+                print("[Gemini] 使用原生 generateContent 接口")
+                native = httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": api_key or os.environ["GEMINI_API_KEY"]},
+                    json={
+                        "systemInstruction": {"parts": [{"text": prompt}]},
+                        "contents": [{"role": "user", "parts": [{"text": payload}]}],
+                        "generationConfig": {"maxOutputTokens": 8192},
+                    },
+                    timeout=600.0,
+                )
+                if not native.is_success:
+                    try:
+                        status = native.json().get("error", {}).get("status", "UNKNOWN")
+                    except ValueError:
+                        status = "NON_JSON"
+                    raise RuntimeError(f"Gemini 原生接口 HTTP {native.status_code} ({status})，停止推送。")
+                candidates = native.json().get("candidates") or []
+                if not candidates:
+                    raise RuntimeError("Gemini 原生接口未返回摘要候选，停止推送。")
+                candidate = candidates[0]
+                parts = candidate.get("content", {}).get("parts", [])
+                result = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+                reason = candidate.get("finishReason")
+                if reason != "STOP" or not result.strip():
+                    raise RuntimeError(f"Gemini 原生摘要未完成（finishReason={reason}），停止推送。")
+                return "## 精选版 / Selected Highlights\n\n" + result
             try:
                 response = client.chat.completions.create(
                     model=model,
-                    max_tokens=8192 if compact else 32768,
+                    max_tokens=32768,
                     stream=False,
                     messages=[
                         {"role": "system", "content": prompt},
@@ -178,8 +207,6 @@ def summarize(
                     raise RuntimeError(
                         f"Gemini 摘要未完成（finish_reason={finish_reason}），不保存或推送。"
                     )
-                if compact:
-                    return "## 精选版 / Selected Highlights\n\n" + result
                 return result
             except InternalServerError as e:
                 if e.status_code not in (500, 502, 503, 504):

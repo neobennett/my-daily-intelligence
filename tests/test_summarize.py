@@ -58,15 +58,22 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(sleep.call_args_list, [call(30), call(60)])
 
     @patch('src.summarize.time.sleep')
-    def test_bilingual_503_reduces_third_request(self, sleep):
+    @patch('src.summarize.httpx.post')
+    def test_bilingual_503_reduces_third_request(self, post, sleep):
+        post.return_value = httpx.Response(200, json={'candidates': [{
+            'finishReason': 'STOP', 'content': {'parts': [{'text': '动态 / News'}]}
+        }]})
         items = [RawItem('Example', 'rss', 'Test', '文' * 5000, 'https://example.com')]
-        self.call.side_effect = [self.unavailable(), self.unavailable(), response('动态 / News')]
+        self.call.side_effect = [self.unavailable(), self.unavailable()]
         result = summarize(items, api_key='test', language='bilingual')
-        first, second, last = self.call.call_args_list
+        first, second = self.call.call_args_list
         self.assertEqual(first, second)
         self.assertIn('精选版 / Selected Highlights', result)
-        self.assertEqual(last.kwargs['max_tokens'], 8192)
-        payload = last.kwargs['messages'][1]['content']
+        post.assert_called_once()
+        self.assertTrue(post.call_args.args[0].endswith(':generateContent'))
+        body = post.call_args.kwargs['json']
+        self.assertEqual(body['generationConfig']['maxOutputTokens'], 8192)
+        payload = body['contents'][0]['parts'][0]['text']
         entry = json.loads(payload)['sources']['rss'][0]
         self.assertEqual(entry['content'], '文' * 800)
         self.assertEqual(entry['link'], 'https://example.com')
@@ -76,16 +83,31 @@ class SummarizeTests(unittest.TestCase):
     @patch('src.runner.fetch_all', return_value=ITEMS)
     @patch('src.email_sender.send_email')
     @patch('src.summarize.time.sleep')
-    def test_persistent_503_stops_delivery(self, sleep, send, fetch):
+    @patch('src.summarize.httpx.post')
+    def test_persistent_503_stops_delivery(self, post, sleep, send, fetch):
+        post.return_value = httpx.Response(503, json={'error': {'status': 'UNAVAILABLE'}})
         from src.runner import run
         self.call.side_effect = self.unavailable()
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(RuntimeError, 'HTTP 503'):
                 run('sources.example.yaml', tmp, api_key='test')
             self.assertEqual(list(Path(tmp).iterdir()), [])
-        self.assertEqual(self.call.call_count, 3)
+        self.assertEqual(self.call.call_count, 2)
+        post.assert_called_once()
         self.assertEqual(sleep.call_args_list, [call(30), call(60)])
         send.assert_not_called()
+
+    @patch('src.summarize.time.sleep')
+    @patch('src.summarize.httpx.post')
+    def test_native_rejects_truncated_or_empty_output(self, post, sleep):
+        self.call.side_effect = self.unavailable()
+        for reason, text in [('MAX_TOKENS', 'partial'), ('STOP', '')]:
+            with self.subTest(reason=reason):
+                post.return_value = httpx.Response(200, json={'candidates': [{
+                    'finishReason': reason, 'content': {'parts': [{'text': text}]}
+                }]})
+                with self.assertRaisesRegex(RuntimeError, '原生摘要未完成'):
+                    summarize(ITEMS, api_key='test', language='bilingual')
 
     def test_missing_candidate_fails(self):
         self.call.side_effect = lambda **kwargs: SimpleNamespace(choices=[])
