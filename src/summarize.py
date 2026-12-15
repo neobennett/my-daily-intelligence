@@ -210,7 +210,10 @@ def summarize(
             except RateLimitError as e:
                 consecutive_503 = 0
                 print(f"[OpenAI429] attempt {attempt + 1}/3: {e}")
-                if getattr(e, "code", None) in {"insufficient_quota", "insufficient_balance"}:
+                if (
+                    e.code in {"insufficient_quota", "insufficient_balance"}
+                    or "no credits remaining" in str(e).lower()
+                ):
                     raise RuntimeError("OpenAI API 余额或配额不足，请核对运行环境中密钥所属账号。") from e
                 if attempt < 2:
                     time.sleep(30 * (attempt + 1))
@@ -221,7 +224,7 @@ def summarize(
     try:
         return _call_api(content)
     except RateLimitError as e:
-        raise RuntimeError("OpenAI API 限流，三次重试仍失败；本次任务失败，不发布错误日报。") from e
+        raise RuntimeError("OpenAI API 限流，已尝试 3 次仍失败；本次任务失败，不发布错误日报。") from e
     except BadRequestError as e:
         if "content_filter" not in str(e) and "high risk" not in str(e):
             raise

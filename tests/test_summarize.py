@@ -48,6 +48,18 @@ class SummarizeTests(unittest.TestCase):
             summarize(ITEMS, api_key='test')
         self.assertEqual(self.call.call_count, 3)
 
+    @patch('src.summarize.time.sleep')
+    def test_no_credits_without_error_code_stops_immediately(self, sleep):
+        request = httpx.Request('POST', 'https://example.com')
+        self.call.side_effect = RateLimitError(
+            'Error code: 429 - You have no credits remaining.',
+            response=httpx.Response(429, request=request), body=None,
+        )
+        with self.assertRaisesRegex(RuntimeError, '余额或配额不足'):
+            summarize(ITEMS, api_key='test')
+        self.call.assert_called_once()
+        sleep.assert_not_called()
+
     def unavailable(self):
         request = httpx.Request('POST', 'https://example.com')
         return InternalServerError('unavailable', response=httpx.Response(503, request=request), body=None)
