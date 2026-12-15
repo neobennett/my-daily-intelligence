@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 import httpx
 from openai import RateLimitError
 from src.fetchers.base import RawItem
@@ -11,13 +11,9 @@ from src.summarize import summarize
 ITEMS = [RawItem('Example', 'rss', 'Test', 'Content', 'https://example.com')]
 
 def response(text='A real digest', reason='stop'):
-    stream = MagicMock()
-    stream.__iter__.return_value = iter([
-        SimpleNamespace(choices=[]),
-        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=text), finish_reason=None)]),
-        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=None), finish_reason=reason)]),
+    return SimpleNamespace(choices=[
+        SimpleNamespace(message=SimpleNamespace(content=text), finish_reason=reason)
     ])
-    return stream
 
 class SummarizeTests(unittest.TestCase):
     def setUp(self):
@@ -32,7 +28,7 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(summarize(ITEMS, api_key='test'), 'A real digest')
         args = self.call.call_args.kwargs
         self.assertEqual(args['model'], 'gemini-3.5-flash-lite')
-        self.assertTrue(args['stream'])
+        self.assertFalse(args['stream'])
         self.assertEqual(args['max_tokens'], 32768)
         self.assertEqual(self.factory.call_args.kwargs['base_url'], 'https://generativelanguage.googleapis.com/v1beta/openai/')
 
@@ -49,6 +45,11 @@ class SummarizeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             summarize(ITEMS, api_key='test')
         self.assertEqual(self.call.call_count, 3)
+
+    def test_missing_candidate_fails(self):
+        self.call.side_effect = lambda **kwargs: SimpleNamespace(choices=[])
+        with self.assertRaisesRegex(RuntimeError, '未返回摘要候选'):
+            summarize(ITEMS, api_key='test')
 
     def test_empty_and_truncated_responses_fail(self):
         for text, reason in [('', 'stop'), (None, 'stop'), ('partial', 'length'), ('partial', None)]:

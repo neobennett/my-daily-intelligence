@@ -155,27 +155,20 @@ def summarize(
     def _call_api(payload: str) -> str:
         for attempt in range(3):
             try:
-                stream = client.chat.completions.create(
+                response = client.chat.completions.create(
                     model=model,
                     max_tokens=32768,
-                    stream=True,
+                    stream=False,
                     messages=[
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": payload},
                     ],
                 )
-                parts = []
-                finish_reason = None
-                with stream:
-                    for chunk in stream:
-                        if not chunk.choices:
-                            continue
-                        choice = chunk.choices[0]
-                        if choice.delta.content:
-                            parts.append(choice.delta.content)
-                        if choice.finish_reason:
-                            finish_reason = choice.finish_reason
-                result = "".join(parts)
+                if not response.choices:
+                    raise RuntimeError("Gemini 未返回摘要候选，不保存或推送。")
+                choice = response.choices[0]
+                result = choice.message.content or ""
+                finish_reason = choice.finish_reason
                 if finish_reason != "stop" or not result.strip():
                     raise RuntimeError(
                         f"Gemini 摘要未完成（finish_reason={finish_reason}），不保存或推送。"
