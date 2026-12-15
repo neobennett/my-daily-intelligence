@@ -1,6 +1,6 @@
 # 每日情报简报 / Intelligence Brief
 
-Actions 使用 sources.example.yaml 中的 38 个 RSS、X 和播客聚合源，生成中英双语 Markdown。请在 GitHub Actions Secrets 设置 `GEMINI_API_KEY`、`EMAIL_USER`（完整 163 邮箱）、`EMAIL_PASSWORD`（开启 SMTP 后取得的授权码）。`EMAIL_TO` 留空时发给自己。可用仓库变量 `GEMINI_MODEL` 指定模型。定时任务可能排队，08:00 是计划启动时间。
+Actions 使用 sources.example.yaml 中的 38 个 RSS、X 和播客聚合源，生成中英双语 Markdown。请在 GitHub Actions Secrets 设置 `OPENAI_API_KEY`、`EMAIL_USER`（完整 163 邮箱）、`EMAIL_PASSWORD`（开启 SMTP 后取得的授权码）。`EMAIL_TO` 留空时发给自己。可用仓库变量 `OPENAI_MODEL` 指定模型。定时任务可能排队，08:00 是计划启动时间。
 
 **[English](#english) | [中文](#chinese)**
 
@@ -9,7 +9,7 @@ Actions 使用 sources.example.yaml 中的 38 个 RSS、X 和播客聚合源，�
 <a name="english"></a>
 # 📰 News Summary — Daily AI Digest
 
-An automated pipeline that aggregates your personal information sources every day, uses Gemini to generate a structured digest, and delivers it to your inbox via GitHub Actions.
+An automated pipeline that aggregates your personal information sources every day, uses OpenAI to generate a structured digest, and delivers it to your inbox via GitHub Actions.
 
 ## ✨ Features
 
@@ -18,7 +18,7 @@ An automated pipeline that aggregates your personal information sources every da
 | **38 RSS + 2 aggregators** | RSS, Substack, blogs, podcasts, YouTube transcripts, Twitter/X timeline, newsletters | ✅ |
 | **Smart deduplication** | Tracks seen articles across days — no repeats | ✅ |
 | **Age filtering** | Skips articles older than 30 days by default | ✅ |
-| **Gemini summaries** | Structured digest with highlights, bullet points, and source-by-source breakdown | ✅ |
+| **OpenAI summaries** | Structured digest with highlights, bullet points, and source-by-source breakdown | ✅ |
 | **Multilingual output** | Chinese (`zh`), English (`en`), or bilingual (`bilingual`) | ✅ |
 | **Notion integration** | Creates a new page daily with clickable links; auto-archives duplicate pages if re-run on the same date | ✅ |
 | **Email delivery** | Sends HTML email with clickable links to multiple recipients | ✅ |
@@ -64,7 +64,7 @@ language: zh        # zh | en | bilingual
 ### 3. Set environment variables
 
 ```bash
-export GEMINI_API_KEY=your-gemini-api-key
+export OPENAI_API_KEY=your-openai-api-key
 
 # Notion (optional)
 export NOTION_TOKEN=your-notion-token
@@ -110,7 +110,7 @@ Then add to `sources.yaml`:
   max_tweets: 30
 ```
 
-The summarizer uses `gemini-3.5-flash-lite` by default. Override it with the `GEMINI_MODEL`
+The summarizer uses `gpt-5.4-mini` by default. Override it with the `OPENAI_MODEL`
 environment variable, or the GitHub Actions repository variable of the same name.
 Generation failures stop the job before saving or delivering a digest.
 Run regression tests with `python -m unittest discover -s tests -v`.
@@ -121,7 +121,7 @@ Fork this repo, then go to **Settings → Secrets and variables → Actions** an
 
 | Secret | Description |
 |--------|-------------|
-| `GEMINI_API_KEY` | Gemini API key |
+| `OPENAI_API_KEY` | OpenAI API key |
 | `EMAIL_USER` | 163 address for sending |
 | `EMAIL_PASSWORD` | 163 SMTP authorization code |
 | `EMAIL_TO` | Recipient email(s), comma-separated |
@@ -140,7 +140,7 @@ The workflow runs daily at **00:00 UTC (08:00 Beijing)**. You can also trigger i
 ```
 ├── src/
 │   ├── runner.py                  # Main entry: fetch → summarize → save
-│   ├── summarize.py               # Gemini summarization
+│   ├── summarize.py               # OpenAI summarization
 │   ├── notion_writer.py           # Notion page writer
 │   ├── email_sender.py            # 163 SMTP sender
 │   ├── telegram_notifier.py       # Telegram push
@@ -168,7 +168,7 @@ The workflow runs daily at **00:00 UTC (08:00 Beijing)**. You can also trigger i
 <a name="chinese"></a>
 # 📰 News Summary — AI 每日信息简报
 
-每天自动聚合你关注的信息源，用 Gemini 生成结构化简报，发送到你的邮箱，由 GitHub Actions 自动运行。
+每天自动聚合你关注的信息源，用 OpenAI 生成结构化简报，发送到你的邮箱，由 GitHub Actions 自动运行。
 
 ## ✨ 功能特性
 
@@ -177,7 +177,7 @@ The workflow runs daily at **00:00 UTC (08:00 Beijing)**. You can also trigger i
 | **38 个 RSS + 2 个聚合源** | RSS、Substack、博客、播客、YouTube 字幕、Twitter/X 时间线、Newsletter | ✅ |
 | **跨日去重** | 追踪已读文章，不重复推送 | ✅ |
 | **时效过滤** | 默认跳过 30 天前的旧文章 | ✅ |
-| **Gemini 总结** | 结构化简报：今日要点 + bullet points + 来源详情 | ✅ |
+| **OpenAI 总结** | 结构化简报：今日要点 + bullet points + 来源详情 | ✅ |
 | **多语言输出** | 中文（`zh`）、英文（`en`）、中英双语（`bilingual`）| ✅ |
 | **Notion 集成** | 每天在 Notion 数据库创建新页面，链接可点击；同一天重复运行时自动归档旧页面，避免重复 | ✅ |
 | **邮件推送** | 发送 HTML 格式邮件，链接可点击，支持多个收件人 | ✅ |
@@ -223,7 +223,7 @@ language: zh        # zh | en | bilingual
 ### 3. 设置环境变量
 
 ```bash
-export GEMINI_API_KEY=你的-gemini-api-key
+export OPENAI_API_KEY=你的-openai-api-key
 
 # Notion（可选）
 export NOTION_TOKEN=你的-notion-token
@@ -275,7 +275,7 @@ Fork 本仓库，然后在 **Settings → Secrets and variables → Actions** �
 
 | Secret | 说明 |
 |--------|------|
-| `GEMINI_API_KEY` | Gemini API Key |
+| `OPENAI_API_KEY` | OpenAI API Key |
 | `EMAIL_USER` | 发件 163 地址 |
 | `EMAIL_PASSWORD` | 163 SMTP 授权码 |
 | `EMAIL_TO` | 收件地址，多个用逗号分隔 |
@@ -294,7 +294,7 @@ Workflow 每天 **UTC 00:00（北京时间 08:00）** 自动运行，也可在 A
 ```
 ├── src/
 │   ├── runner.py                  # 主入口：抓取 → 总结 → 保存
-│   ├── summarize.py               # Gemini 总结
+│   ├── summarize.py               # OpenAI 总结
 │   ├── notion_writer.py           # Notion 页面写入
 │   ├── email_sender.py            # 163 SMTP 发送
 │   ├── telegram_notifier.py       # Telegram 推送
