@@ -141,7 +141,7 @@ class BriefTests(unittest.TestCase):
         from src.runner import run
         from email import message_from_bytes, policy
         create = client.return_value.chat.completions.create
-        create.return_value = response('今日要点 / Highlights')
+        create.return_value = response('今日要点 / Highlights\n[Newsletter - [AINews] Story](https://example.com)')
         server = smtp.return_value.__enter__.return_value
         server.sendmail.return_value = {}
         with tempfile.TemporaryDirectory() as tmp:
@@ -157,7 +157,10 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(smtp.call_args.args, ('smtp.163.com', 465))
         msg = message_from_bytes(server.sendmail.call_args.args[2], policy=policy.default)
         self.assertIn('Intelligence Brief', msg['Subject'])
-        self.assertIn('今日要点 / Highlights', msg.get_body().get_content())
+        html = msg.get_body().get_content()
+        self.assertIn('今日要点 / Highlights', html)
+        self.assertIn('<a href="https://example.com"', html)
+        self.assertIn('>Newsletter - [AINews] Story</a>', html)
 
 
 if __name__ == '__main__':
