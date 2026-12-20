@@ -1,10 +1,27 @@
 """通过 163 SMTP 发送每日摘要邮件"""
 
+from contextlib import contextmanager
 import smtplib
 import ssl
 from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+
+
+@contextmanager
+def smtp_session(user: str, password: str):
+    if user.count("@") != 1 or not user.lower().endswith("@163.com") or not user.split("@")[0]:
+        raise ValueError("请将 EMAIL_USER 设置为完整的 163 邮箱地址。")
+    if not password or any(c.isspace() or c in "'\"" for c in user + password):
+        raise ValueError("检查 EMAIL_USER 和 EMAIL_PASSWORD 是否为空或包含空格、换行、引号。")
+    with smtplib.SMTP_SSL("smtp.163.com", 465, timeout=30, context=ssl.create_default_context()) as server:
+        try:
+            server.login(user, password)
+        except smtplib.SMTPAuthenticationError as exc:
+            raise RuntimeError(
+                f"163 SMTP 拒绝登录（{exc.smtp_code}）。请核对发件账号、SMTP 服务、授权码及邮箱安全提醒。"
+            ) from None
+        yield server
 
 
 def send_email(
@@ -46,8 +63,7 @@ def send_email(
     html_body = f"<html><body style='font-family:sans-serif;max-width:800px;margin:auto;padding:20px'>{html_body}</body></html>"
     msg.attach(MIMEText(html_body, "html", "utf-8"))
 
-    with smtplib.SMTP_SSL("smtp.163.com", 465, timeout=30, context=ssl.create_default_context()) as server:
-        server.login(smtp_user, smtp_password)
+    with smtp_session(smtp_user, smtp_password) as server:
         refused = server.sendmail(smtp_user, recipients, msg.as_bytes())
         if refused:
             raise smtplib.SMTPRecipientsRefused(refused)
