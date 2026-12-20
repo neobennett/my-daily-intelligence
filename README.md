@@ -1,6 +1,6 @@
 # 每日情报简报 / Intelligence Brief
 
-Actions 使用 sources.example.yaml 中的 38 个 RSS、X 和播客聚合源，生成中英双语 Markdown。请在 GitHub Actions Secrets 设置 `GEMINI_API_KEY`、`EMAIL_USER`（完整 163 邮箱）、`EMAIL_PASSWORD`（开启 SMTP 后取得的授权码）。`EMAIL_TO` 留空时发给自己。可用仓库变量 `GEMINI_MODEL` 指定模型。定时任务可能排队，08:00 是计划启动时间。
+Actions 使用 sources.example.yaml 中的 38 个 RSS、X 和播客聚合源，生成中英双语 Markdown。请在 GitHub Actions Secrets 设置 `GEMINI_API_KEY`、`EMAIL_USER`（完整 163 邮箱）、`EMAIL_PASSWORD`（开启 SMTP 后取得的授权码）。`EMAIL_TO` 留空时发给自己。可用仓库变量 `GEMINI_MODEL` 指定模型。定时任务可能排队，06:00 是计划启动时间。
 
 **[English](#english) | [中文](#chinese)**
 
@@ -22,7 +22,7 @@ An automated pipeline that aggregates your personal information sources every da
 | **Multilingual output** | Chinese (`zh`), English (`en`), or bilingual (`bilingual`) | ✅ |
 | **Notion integration** | Creates a new page daily with clickable links; auto-archives duplicate pages if re-run on the same date | ✅ |
 | **Email delivery** | Sends HTML email with clickable links to multiple recipients | ✅ |
-| **GitHub Actions** | Runs automatically every day at 8:00 AM Beijing time — no server needed | ✅ |
+| **GitHub Actions** | Runs automatically every day at 6:00 AM Beijing time — no server needed | ✅ |
 | **No updates? Still shows** | Sources with no new content are listed as "no updates today" so you know they were checked | ✅ |
 | **Telegram notifications** | Push digest to Telegram on completion | 🚧 untested |
 
@@ -126,7 +126,7 @@ Fork this repo, then go to **Settings → Secrets and variables → Actions** an
 | `EMAIL_PASSWORD` | 163 SMTP authorization code |
 | `EMAIL_TO` | Recipient email(s), comma-separated |
 
-The workflow runs daily at **00:00 UTC (08:00 Beijing)**. You can also trigger it manually from the Actions tab.
+The workflow runs daily at **22:00 UTC (06:00 Beijing)**. You can also trigger it manually from the Actions tab.
 
 ## 🔧 Notion Setup
 
@@ -181,7 +181,7 @@ The workflow runs daily at **00:00 UTC (08:00 Beijing)**. You can also trigger i
 | **多语言输出** | 中文（`zh`）、英文（`en`）、中英双语（`bilingual`）| ✅ |
 | **Notion 集成** | 每天在 Notion 数据库创建新页面，链接可点击；同一天重复运行时自动归档旧页面，避免重复 | ✅ |
 | **邮件推送** | 发送 HTML 格式邮件，链接可点击，支持多个收件人 | ✅ |
-| **GitHub Actions** | 每天北京时间 8:00 自动运行，无需服务器 | ✅ |
+| **GitHub Actions** | 每天北京时间 6:00 自动运行，无需服务器 | ✅ |
 | **无更新也显示** | 没有新内容的来源会标注「今日无新内容」，让你确认它被检查过 | ✅ |
 | **Telegram 通知** | 生成完成后推送到 Telegram | 🚧 未测试 |
 
@@ -280,7 +280,7 @@ Fork 本仓库，然后在 **Settings → Secrets and variables → Actions** �
 | `EMAIL_PASSWORD` | 163 SMTP 授权码 |
 | `EMAIL_TO` | 收件地址，多个用逗号分隔 |
 
-Workflow 每天 **UTC 00:00（北京时间 08:00）** 自动运行，也可在 Actions 页面手动触发。
+Workflow 每天 **UTC 22:00（北京时间 06:00）** 自动运行，也可在 Actions 页面手动触发。
 
 ## 🔧 Notion 配置
 
